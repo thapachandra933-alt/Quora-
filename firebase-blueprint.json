@@ -1,0 +1,1601 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-safe user account profile for Spark workspace (no PII stored here).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["password", "google", "apple"],
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "provider", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Owner-only private PII metadata (email address).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "createdAt", "updatedAt"]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Unique lowercase username reservation mapping handle to owner UID without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "ThreadRecord": {
+      "title": "ThreadRecord",
+      "description": "Synced chat thread owned by a Spark user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["assistant", "research", "analysis", "draft"],
+          "maxLength": 20
+        },
+        "reasoningDepth": {
+          "type": "string",
+          "enum": ["fast", "balanced", "deep"],
+          "maxLength": 20
+        },
+        "messages": {
+          "type": "array"
+        },
+        "pinnedExcerpts": {
+          "type": "array"
+        },
+        "brief": {
+          "type": "object"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "mode",
+        "reasoningDepth",
+        "messages",
+        "pinnedExcerpts",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SmartTaskRecord": {
+      "title": "SmartTaskRecord",
+      "description": "Synced AI-analyzed task owned by a Spark user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rawInput": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "maxLength": 10
+        },
+        "priorityReason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "suggestedDurationMinutes": {
+          "type": "number"
+        },
+        "suggestedWindow": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "nextStep": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "rawInput",
+        "title",
+        "priority",
+        "priorityReason",
+        "suggestedDurationMinutes",
+        "suggestedWindow",
+        "category",
+        "nextStep",
+        "completed",
+        "clientCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BuiltAppRecord": {
+      "title": "BuiltAppRecord",
+      "description": "AI-generated interactive web app created inside Spark Build mode.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400000
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "prompt",
+        "description",
+        "code",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceConfig": {
+      "title": "WorkspaceConfig",
+      "description": "Owner-managed global Spark workspace configuration and announcement settings.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 3,
+          "pattern": "^app$"
+        },
+        "maintenanceMode": {
+          "type": "boolean"
+        },
+        "allowNewSignups": {
+          "type": "boolean"
+        },
+        "announcementBanner": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "chatAnnouncementId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chatAnnouncementText": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "chatAnnouncementAt": {
+          "type": "number"
+        },
+        "adminAbuseEnabled": {
+          "type": "boolean"
+        },
+        "adminAbuseEventId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "adminAbuseStartedAtMs": {
+          "type": "number"
+        },
+        "adminAbuseUntilMs": {
+          "type": "number"
+        },
+        "adminAbuseNote": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "maintenanceMode",
+        "allowNewSignups",
+        "announcementBanner",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "OwnerAnnouncement": {
+      "title": "OwnerAnnouncement",
+      "description": "Owner-sent announcement history log broadcast into user chat conversations.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "sentBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "message",
+        "sentBy",
+        "clientCreatedAt",
+        "createdAt"
+      ]
+    },
+    "AdminGift": {
+      "title": "AdminGift",
+      "description": "Owner-granted gift giving another user Admin Panel access without permission to gift others.",
+      "type": "object",
+      "properties": {
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "recipientUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_-]+$"
+        },
+        "giftedBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "canGift": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "recipientUid",
+        "recipientName",
+        "giftedBy",
+        "canGift",
+        "clientCreatedAt",
+        "createdAt"
+      ]
+    },
+    "AdminRegistryEntry": {
+      "title": "AdminRegistryEntry",
+      "description": "Read-only owner registry document verifying primary owner status by UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["uid"]
+    },
+    "DefaultUsageLimits": {
+      "title": "DefaultUsageLimits",
+      "description": "Global default daily AI Photo, Video, and Chat usage limits applied to standard users and guests.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 8,
+          "pattern": "^defaults$"
+        },
+        "photoDailyLimit": {
+          "type": "number"
+        },
+        "videoDailyLimit": {
+          "type": "number"
+        },
+        "chatDailyLimit": {
+          "type": "number"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "photoDailyLimit",
+        "videoDailyLimit",
+        "chatDailyLimit",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "OwnerUsageLimits": {
+      "title": "OwnerUsageLimits",
+      "description": "Owner-only self-managed daily AI Photo, Video, and Chat quota configuration.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^owner$"
+        },
+        "unlimited": {
+          "type": "boolean"
+        },
+        "photoDailyLimit": {
+          "type": "number"
+        },
+        "videoDailyLimit": {
+          "type": "number"
+        },
+        "chatDailyLimit": {
+          "type": "number"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "unlimited",
+        "photoDailyLimit",
+        "videoDailyLimit",
+        "chatDailyLimit",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "UserCustomLimit": {
+      "title": "UserCustomLimit",
+      "description": "Per-user customized daily AI Photo, Video, and Chat limits managed in Admin Panel.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "unlimited": {
+          "type": "boolean"
+        },
+        "photoDailyLimit": {
+          "type": "number"
+        },
+        "videoDailyLimit": {
+          "type": "number"
+        },
+        "chatDailyLimit": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "unlimited",
+        "photoDailyLimit",
+        "videoDailyLimit",
+        "chatDailyLimit",
+        "updatedBy",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserDailyUsage": {
+      "title": "UserDailyUsage",
+      "description": "Daily AI Photo, Video, and Chat usage counters per registered user.",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "photosUsed": {
+          "type": "number"
+        },
+        "videosUsed": {
+          "type": "number"
+        },
+        "chatsUsed": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "dateKey",
+        "ownerId",
+        "photosUsed",
+        "videosUsed",
+        "chatsUsed",
+        "updatedAt"
+      ]
+    },
+    "MediaAccessToken": {
+      "title": "MediaAccessToken",
+      "description": "Owner-only issued access token gating AI image and AI video generation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "assignedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_-]+$"
+        },
+        "photoAllowance": {
+          "type": "number"
+        },
+        "videoAllowance": {
+          "type": "number"
+        },
+        "photosUsed": {
+          "type": "number"
+        },
+        "videosUsed": {
+          "type": "number"
+        },
+        "maxRedemptions": {
+          "type": "number"
+        },
+        "redemptionsCount": {
+          "type": "number"
+        },
+        "redeemedByUids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "expiresAtMs": {
+          "type": "number"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "active",
+        "assignedUid",
+        "photoAllowance",
+        "videoAllowance",
+        "photosUsed",
+        "videosUsed",
+        "maxRedemptions",
+        "redemptionsCount",
+        "redeemedByUids",
+        "expiresAtMs",
+        "createdBy",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserAccessControl": {
+      "title": "UserAccessControl",
+      "description": "Owner-enforced offline lock state per registered user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "forceOffline": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "forceOffline",
+        "updatedBy",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AbuseTokenWallet": {
+      "title": "AbuseTokenWallet",
+      "description": "Per-user AI token and Admin Abuse points wallet, including store token packs, points-to-token conversion, and owner grants.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tokensBalance": {
+          "type": "number"
+        },
+        "tokensUsed": {
+          "type": "number"
+        },
+        "pointsBalance": {
+          "type": "number"
+        },
+        "claimedEventIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "lastRedeemCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "tokensBalance",
+        "tokensUsed",
+        "pointsBalance",
+        "claimedEventIds",
+        "updatedAt"
+      ]
+    },
+    "ChessProfile": {
+      "title": "ChessProfile",
+      "description": "Player ELO rating and match statistics for Spark Chess Arena.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "elo": {
+          "type": "number"
+        },
+        "wins": {
+          "type": "number"
+        },
+        "losses": {
+          "type": "number"
+        },
+        "draws": {
+          "type": "number"
+        },
+        "gamesPlayed": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "elo",
+        "wins",
+        "losses",
+        "draws",
+        "gamesPlayed",
+        "updatedAt"
+      ]
+    },
+    "ChessRoom": {
+      "title": "ChessRoom",
+      "description": "Real-time synchronized online multiplayer Chess match room.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 10,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "whiteUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "whiteName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "whiteElo": {
+          "type": "number"
+        },
+        "blackUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "blackName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "blackElo": {
+          "type": "number"
+        },
+        "fen": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 160
+        },
+        "moves": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "turn": {
+          "type": "string",
+          "enum": ["w", "b"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "active", "checkmate", "stalemate", "draw", "resigned"]
+        },
+        "winner": {
+          "type": "string",
+          "enum": ["", "w", "b", "draw"]
+        },
+        "lastMoveSan": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "isPublic",
+        "whiteUid",
+        "whiteName",
+        "whiteElo",
+        "blackUid",
+        "blackName",
+        "blackElo",
+        "fen",
+        "moves",
+        "turn",
+        "status",
+        "winner",
+        "lastMoveSan",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RedeemTokenCode": {
+      "title": "RedeemTokenCode",
+      "description": "Owner-created secret guessable codes rewarding wallet tokens and Admin Abuse points.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "hint": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "hintId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "tokenReward": {
+          "type": "number"
+        },
+        "pointsReward": {
+          "type": "number"
+        },
+        "maxClaims": {
+          "type": "number"
+        },
+        "claimsCount": {
+          "type": "number"
+        },
+        "expiresAtMs": {
+          "type": "number"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "clientUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "hint",
+        "active",
+        "tokenReward",
+        "pointsReward",
+        "maxClaims",
+        "claimsCount",
+        "expiresAtMs",
+        "createdBy",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RedeemCodeClaim": {
+      "title": "RedeemCodeClaim",
+      "description": "One-time user claim receipt under a redeem code preventing duplicate guesses.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "codeId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "claimedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "codeId", "claimedAt"]
+    },
+    "RedeemCodeHint": {
+      "title": "RedeemCodeHint",
+      "description": "Public puzzle hint metadata for active guessable redeem codes without exposing the secret code.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "hint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "tokenReward": {
+          "type": "number"
+        },
+        "pointsReward": {
+          "type": "number"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "maxClaims": {
+          "type": "number"
+        },
+        "expiresAtMs": {
+          "type": "number"
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "hint",
+        "tokenReward",
+        "pointsReward",
+        "active",
+        "maxClaims",
+        "expiresAtMs",
+        "clientCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VerifiedBadge": {
+      "title": "VerifiedBadge",
+      "description": "Owner-granted blue verification badge per user ID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "grantedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "label",
+        "grantedByUid",
+        "clientCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserMail": {
+      "title": "UserMail",
+      "description": "Admin-sent direct or broadcast mail message delivered to a user's Spark inbox.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "recipientLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "recipientUid",
+        "recipientLabel",
+        "senderName",
+        "senderUid",
+        "subject",
+        "body",
+        "read",
+        "clientCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicFriendProfile": {
+      "title": "PublicFriendProfile",
+      "description": "Non-PII public discoverability profile for adding friends by username or QR code.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "updatedAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "FriendRequestRecord": {
+      "title": "FriendRequestRecord",
+      "description": "Pending friend request between two Spark users.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "fromUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "toUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "fromUid",
+        "fromName",
+        "toUid",
+        "toName",
+        "clientCreatedAt",
+        "createdAt"
+      ]
+    },
+    "FriendshipRecord": {
+      "title": "FriendshipRecord",
+      "description": "Confirmed mutual friend connection keyed by sorted UID pair.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 260
+        },
+        "uids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "uids", "createdBy", "clientCreatedAt", "createdAt"]
+    },
+    "FriendChatMessage": {
+      "title": "FriendChatMessage",
+      "description": "Direct friend message about study topics or everyday conversation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pairId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 260
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "senderUsername": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["general", "study"]
+        },
+        "studyTopic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "clientCreatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "pairId",
+        "senderUid",
+        "recipientUid",
+        "senderName",
+        "text",
+        "category",
+        "clientCreatedAt",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated Spark user profile with username and provider metadata."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly owner-only PII subcollection storing optional email."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Unique username reservation index for Spark IDs."
+    },
+    "/users/{userId}/threads/{threadId}": {
+      "schema": { "$ref": "#/entities/ThreadRecord" },
+      "description": "User's synced Spark AI chat threads."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/SmartTaskRecord" },
+      "description": "User's synced AI-prioritized tasks."
+    },
+    "/users/{userId}/apps/{appId}": {
+      "schema": { "$ref": "#/entities/BuiltAppRecord" },
+      "description": "User's synced AI-generated apps created in Build mode."
+    },
+    "/users/{userId}/usage/{dateKey}": {
+      "schema": { "$ref": "#/entities/UserDailyUsage" },
+      "description": "Per-user daily AI Photo, Video, and Chat usage counter."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/WorkspaceConfig" },
+      "description": "Global Spark workspace config readable publicly via get(app) and writable by verified owner or gifted admins."
+    },
+    "/appLimits/{limitId}": {
+      "schema": { "$ref": "#/entities/DefaultUsageLimits" },
+      "description": "Global default usage limits doc (defaults) readable via get(defaults) and writable by admins."
+    },
+    "/ownerLimits/{limitId}": {
+      "schema": { "$ref": "#/entities/OwnerUsageLimits" },
+      "description": "Strictly verified-owner-only usage limit override doc (owner)."
+    },
+    "/userLimits/{userId}": {
+      "schema": { "$ref": "#/entities/UserCustomLimit" },
+      "description": "Per-user custom usage limits configured in Admin Panel."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/OwnerAnnouncement" },
+      "description": "Admin announcement history log for messages broadcast into chat."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRegistryEntry" },
+      "description": "Read-only primary owner registry keyed by UID (readable only by own UID)."
+    },
+    "/adminGifts/{recipientUid}": {
+      "schema": { "$ref": "#/entities/AdminGift" },
+      "description": "Owner-only gifts granting Admin Panel access to recipientUid with canGift strictly locked to false."
+    },
+    "/mediaTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/MediaAccessToken" },
+      "description": "Owner-created and owner-managed AI media access tokens granting controlled photo and video generation quotas."
+    },
+    "/userAccess/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccessControl" },
+      "description": "Owner-enforced offline lock records per user."
+    },
+    "/abuseTokenWallets/{userId}": {
+      "schema": { "$ref": "#/entities/AbuseTokenWallet" },
+      "description": "User wallet storing Admin Abuse rewards and points conversions (real-money purchases verified server-side)."
+    },
+    "/chessProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/ChessProfile" },
+      "description": "Chess ELO rating and match statistics per player."
+    },
+    "/chessRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ChessRoom" },
+      "description": "Real-time online multiplayer Chess rooms."
+    },
+    "/redeemCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/RedeemTokenCode" },
+      "description": "Owner-managed secret guessable redeem codes granting wallet tokens and points."
+    },
+    "/redeemCodes/{codeId}/claims/{userId}": {
+      "schema": { "$ref": "#/entities/RedeemCodeClaim" },
+      "description": "Atomic per-user claim receipt preventing duplicate claims on a redeem code."
+    },
+    "/redeemHints/{hintId}": {
+      "schema": { "$ref": "#/entities/RedeemCodeHint" },
+      "description": "Public hint metadata for active guessable codes without revealing secret code IDs."
+    },
+    "/verifiedBadges/{userId}": {
+      "schema": { "$ref": "#/entities/VerifiedBadge" },
+      "description": "Owner-granted blue verification badge assignments per user."
+    },
+    "/userMails/{mailId}": {
+      "schema": { "$ref": "#/entities/UserMail" },
+      "description": "Direct and broadcast mails sent by Admins/Owner to Spark users."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicFriendProfile" },
+      "description": "Public non-PII friend discoverability profile storing handle and display name."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequestRecord" },
+      "description": "Pending friend requests visible only to sender and recipient."
+    },
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/FriendshipRecord" },
+      "description": "Confirmed friend connection between two users."
+    },
+    "/friendChats/{pairId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/FriendChatMessage" },
+      "description": "Direct study and casual chat messages between confirmed friends."
+    }
+  }
+}

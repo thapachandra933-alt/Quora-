@@ -1,0 +1,1688 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isRevokedUser() {
+      return isSignedIn()
+        && (
+          request.auth.uid == 'bvQFIfhiJhh1CzqStkVt59FzpKz1'
+          || (
+            request.auth.token.email is string
+            && request.auth.token.email.lower() == 'thapachandra933@gmail.com'
+          )
+        );
+    }
+
+    function isVerifiedOwner() {
+      return isSignedIn()
+        && !isRevokedUser()
+        && (
+          request.auth.uid == 'DPCj4CWvA1R7D9wx5L0gvQIgXxy2'
+          || (
+            exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+            && request.auth.token.email_verified == true
+          )
+        );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTokenId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 40 && id.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isValidRedeemCodeId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 40 && id.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(key) {
+      return key is string && key.size() == 10 && key.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidLimitValue(val) {
+      return val is int && val >= -1 && val <= 10000;
+    }
+
+    function isValidUsageCounter(val) {
+      return val is int && val >= 0 && val <= 100000;
+    }
+
+    function isGiftedAdmin() {
+      return isSignedIn()
+        && !isRevokedUser()
+        && isValidId(request.auth.uid)
+        && exists(/databases/$(database)/documents/adminGifts/$(request.auth.uid));
+    }
+
+    function hasAdminAccess() {
+      return !isRevokedUser() && (isVerifiedOwner() || isGiftedAdmin());
+    }
+
+    function matchesCallerActor(val) {
+      return val is string
+        && val.size() >= 3
+        && val.size() <= 254
+        && (
+          (request.auth.token.email is string && val == request.auth.token.email) ||
+          val == request.auth.uid
+        );
+    }
+
+    function isValidUsername(name) {
+      return name is string && name.size() >= 3 && name.size() <= 24 && name.matches('^[a-z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isAdminAbuseCurrentlyActive() {
+      return (
+        exists(/databases/$(database)/documents/config/app)
+        && get(/databases/$(database)/documents/config/app).data.get('adminAbuseEnabled', false) == true
+        && (
+          get(/databases/$(database)/documents/config/app).data.get('adminAbuseUntilMs', 0) == 0
+          || request.time.toMillis() <= get(/databases/$(database)/documents/config/app).data.get('adminAbuseUntilMs', 0)
+        )
+      )
+      || (request.time.dayOfWeek() == 6 && request.time.hours() == 17)
+      || (request.time.dayOfWeek() == 7 && (request.time.hours() == 0 || request.time.hours() == 1));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'provider', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'displayName', 'provider', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && (!('username' in data) || isValidUsername(data.username))
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.provider is string
+        && data.provider in ['password', 'google', 'apple']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && (!('email' in data) || (data.email is string && data.email.size() >= 3 && data.email.size() <= 254))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameReservation(data, usernameKey) {
+      return data.keys().hasAll(['uid', 'username', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'username', 'createdAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && isValidUsername(data.username)
+        && data.username == usernameKey
+        && data.createdAt is timestamp;
+    }
+
+    function isValidThreadRecord(data, userId, threadId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'mode', 'reasoningDepth',
+          'messages', 'pinnedExcerpts', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'mode', 'reasoningDepth',
+          'messages', 'pinnedExcerpts', 'brief', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == threadId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.mode is string
+        && data.mode in ['assistant', 'research', 'analysis', 'draft']
+        && data.reasoningDepth is string
+        && data.reasoningDepth in ['fast', 'balanced', 'deep']
+        && data.messages is list
+        && data.messages.size() <= 200
+        && (data.messages.size() == 0 || data.messages[0] is map)
+        && data.pinnedExcerpts is list
+        && data.pinnedExcerpts.size() <= 50
+        && (data.pinnedExcerpts.size() == 0 || data.pinnedExcerpts[0] is map)
+        && (!('brief' in data) || data.brief is map)
+        && (data.clientUpdatedAt is int || data.clientUpdatedAt is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSmartTaskRecord(data, userId, taskId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'rawInput', 'title', 'priority', 'priorityReason',
+          'suggestedDurationMinutes', 'suggestedWindow', 'category', 'nextStep',
+          'completed', 'clientCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'rawInput', 'title', 'priority', 'priorityReason',
+          'suggestedDurationMinutes', 'suggestedWindow', 'category', 'nextStep',
+          'completed', 'clientCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == taskId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.rawInput is string
+        && data.rawInput.size() >= 1
+        && data.rawInput.size() <= 2000
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && data.priority is string
+        && data.priority in ['high', 'medium', 'low']
+        && data.priorityReason is string
+        && data.priorityReason.size() <= 300
+        && (data.suggestedDurationMinutes is int || data.suggestedDurationMinutes is float)
+        && data.suggestedDurationMinutes >= 1
+        && data.suggestedDurationMinutes <= 1440
+        && data.suggestedWindow is string
+        && data.suggestedWindow.size() >= 1
+        && data.suggestedWindow.size() <= 80
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 40
+        && data.nextStep is string
+        && data.nextStep.size() >= 1
+        && data.nextStep.size() <= 300
+        && data.completed is bool
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBuiltAppRecord(data, userId, appId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'prompt', 'description', 'code',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'prompt', 'description', 'code',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == appId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.prompt is string
+        && data.prompt.size() >= 1
+        && data.prompt.size() <= 4000
+        && data.description is string
+        && data.description.size() <= 500
+        && data.code is string
+        && data.code.size() >= 1
+        && data.code.size() <= 400000
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && (data.clientUpdatedAt is int || data.clientUpdatedAt is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceConfig(data, configId) {
+      return configId == 'app'
+        && data.keys().hasAll([
+          'id', 'maintenanceMode', 'allowNewSignups', 'announcementBanner',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'maintenanceMode', 'allowNewSignups', 'announcementBanner',
+          'chatAnnouncementId', 'chatAnnouncementText', 'chatAnnouncementAt',
+          'adminAbuseEnabled', 'adminAbuseEventId', 'adminAbuseStartedAtMs',
+          'adminAbuseUntilMs', 'adminAbuseNote',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == 'app'
+        && data.maintenanceMode is bool
+        && data.allowNewSignups is bool
+        && data.announcementBanner is string
+        && data.announcementBanner.size() <= 240
+        && (!('chatAnnouncementId' in data) || isValidId(data.chatAnnouncementId))
+        && (!('chatAnnouncementText' in data) || (data.chatAnnouncementText is string && data.chatAnnouncementText.size() <= 2000))
+        && (!('chatAnnouncementAt' in data) || (data.chatAnnouncementAt is int || data.chatAnnouncementAt is float))
+        && (!('adminAbuseEnabled' in data) || data.adminAbuseEnabled is bool)
+        && (!('adminAbuseEventId' in data) || (data.adminAbuseEventId is string && data.adminAbuseEventId.size() <= 64))
+        && (!('adminAbuseStartedAtMs' in data) || (data.adminAbuseStartedAtMs is int && data.adminAbuseStartedAtMs >= 0))
+        && (!('adminAbuseUntilMs' in data) || (data.adminAbuseUntilMs is int && data.adminAbuseUntilMs >= 0))
+        && (!('adminAbuseNote' in data) || (data.adminAbuseNote is string && data.adminAbuseNote.size() <= 160))
+        && matchesCallerActor(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOwnerAnnouncement(data, announcementId) {
+      return data.keys().hasAll([
+          'id', 'message', 'sentBy', 'clientCreatedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'message', 'sentBy', 'clientCreatedAt', 'createdAt'
+        ])
+        && data.id is string
+        && data.id == announcementId
+        && isValidId(data.id)
+        && data.message is string
+        && data.message.size() >= 1
+        && data.message.size() <= 2000
+        && matchesCallerActor(data.sentBy)
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminGift(data, recipientUid) {
+      return data.keys().hasAll([
+          'recipientUid', 'recipientName', 'giftedBy', 'canGift', 'clientCreatedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'recipientUid', 'recipientName', 'recipientUsername', 'giftedBy', 'canGift', 'note', 'clientCreatedAt', 'createdAt'
+        ])
+        && data.recipientUid is string
+        && data.recipientUid == recipientUid
+        && isValidId(data.recipientUid)
+        && data.recipientName is string
+        && data.recipientName.size() >= 1
+        && data.recipientName.size() <= 60
+        && (!('recipientUsername' in data) || isValidUsername(data.recipientUsername))
+        && data.giftedBy is string
+        && data.giftedBy.size() >= 3
+        && data.giftedBy.size() <= 254
+        && data.giftedBy == request.auth.token.email
+        && data.canGift is bool
+        && data.canGift == false
+        && (!('note' in data) || (data.note is string && data.note.size() <= 160))
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDefaultUsageLimits(data, limitId) {
+      return limitId == 'defaults'
+        && data.keys().hasAll([
+          'id', 'photoDailyLimit', 'videoDailyLimit', 'chatDailyLimit', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'photoDailyLimit', 'videoDailyLimit', 'chatDailyLimit', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id.size() == 8
+        && data.id == 'defaults'
+        && isValidLimitValue(data.photoDailyLimit)
+        && isValidLimitValue(data.videoDailyLimit)
+        && isValidLimitValue(data.chatDailyLimit)
+        && matchesCallerActor(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOwnerUsageLimits(data, limitId) {
+      return limitId == 'owner'
+        && data.keys().hasAll([
+          'id', 'unlimited', 'photoDailyLimit', 'videoDailyLimit', 'chatDailyLimit', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'unlimited', 'photoDailyLimit', 'videoDailyLimit', 'chatDailyLimit', 'updatedBy', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id.size() == 5
+        && data.id == 'owner'
+        && data.unlimited is bool
+        && isValidLimitValue(data.photoDailyLimit)
+        && isValidLimitValue(data.videoDailyLimit)
+        && isValidLimitValue(data.chatDailyLimit)
+        && matchesCallerActor(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserCustomLimit(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'unlimited', 'photoDailyLimit', 'videoDailyLimit', 'chatDailyLimit',
+          'updatedBy', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'unlimited', 'photoDailyLimit', 'videoDailyLimit', 'chatDailyLimit',
+          'note', 'updatedBy', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.unlimited is bool
+        && isValidLimitValue(data.photoDailyLimit)
+        && isValidLimitValue(data.videoDailyLimit)
+        && isValidLimitValue(data.chatDailyLimit)
+        && (!('note' in data) || (data.note is string && data.note.size() <= 160))
+        && matchesCallerActor(data.updatedBy)
+        && (data.clientUpdatedAt is int || data.clientUpdatedAt is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserDailyUsage(data, userId, dateKey) {
+      return data.keys().hasAll([
+          'dateKey', 'ownerId', 'photosUsed', 'videosUsed', 'chatsUsed', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'dateKey', 'ownerId', 'photosUsed', 'videosUsed', 'chatsUsed', 'updatedAt'
+        ])
+        && isValidDateKey(data.dateKey)
+        && data.dateKey == dateKey
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidUsageCounter(data.photosUsed)
+        && isValidUsageCounter(data.videosUsed)
+        && isValidUsageCounter(data.chatsUsed)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaAccessToken(data, tokenId) {
+      return data.keys().hasAll([
+          'id', 'label', 'active', 'assignedUid', 'photoAllowance', 'videoAllowance',
+          'photosUsed', 'videosUsed', 'maxRedemptions', 'redemptionsCount',
+          'redeemedByUids', 'expiresAtMs', 'createdBy', 'clientCreatedAt',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'label', 'active', 'assignedUid', 'assignedUsername',
+          'photoAllowance', 'videoAllowance', 'photosUsed', 'videosUsed',
+          'maxRedemptions', 'redemptionsCount', 'redeemedByUids', 'note',
+          'expiresAtMs', 'createdBy', 'clientCreatedAt', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidTokenId(data.id)
+        && data.id == tokenId
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 80
+        && data.active is bool
+        && data.assignedUid is string
+        && data.assignedUid.size() <= 128
+        && (data.assignedUid == '' || isValidId(data.assignedUid))
+        && (!('assignedUsername' in data) || isValidUsername(data.assignedUsername))
+        && isValidLimitValue(data.photoAllowance)
+        && isValidLimitValue(data.videoAllowance)
+        && isValidUsageCounter(data.photosUsed)
+        && isValidUsageCounter(data.videosUsed)
+        && data.maxRedemptions is int
+        && data.maxRedemptions >= 1
+        && data.maxRedemptions <= 50
+        && data.redemptionsCount is int
+        && data.redemptionsCount >= 0
+        && data.redemptionsCount <= data.maxRedemptions
+        && data.redeemedByUids is list
+        && data.redeemedByUids.size() <= 50
+        && (data.redeemedByUids.size() == 0 || data.redeemedByUids[0] is string)
+        && (!('note' in data) || (data.note is string && data.note.size() <= 160))
+        && data.expiresAtMs is int
+        && data.expiresAtMs >= 0
+        && data.createdBy is string
+        && data.createdBy.size() >= 3
+        && data.createdBy.size() <= 254
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && (data.clientUpdatedAt is int || data.clientUpdatedAt is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserAccessControl(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'forceOffline', 'updatedBy', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'forceOffline', 'reason', 'updatedBy', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.forceOffline is bool
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 200))
+        && matchesCallerActor(data.updatedBy)
+        && (data.clientUpdatedAt is int || data.clientUpdatedAt is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAbuseTokenWallet(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'tokensBalance', 'tokensUsed', 'pointsBalance', 'claimedEventIds', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'tokensBalance', 'tokensUsed', 'pointsBalance', 'claimedEventIds', 'lastRedeemCode', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.tokensBalance is int
+        && data.tokensBalance >= 0
+        && data.tokensUsed is int
+        && data.tokensUsed >= 0
+        && data.pointsBalance is int
+        && data.pointsBalance >= 0
+        && data.claimedEventIds is list
+        && data.claimedEventIds.size() <= 50
+        && (data.claimedEventIds.size() == 0 || (data.claimedEventIds[0] is string && data.claimedEventIds[0].size() >= 3 && data.claimedEventIds[0].size() <= 64))
+        && (!('lastRedeemCode' in data) || isValidRedeemCodeId(data.lastRedeemCode))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRedeemTokenCode(data, codeId) {
+      return data.keys().hasAll([
+          'id', 'label', 'hint', 'active', 'tokenReward', 'pointsReward',
+          'maxClaims', 'claimsCount', 'expiresAtMs', 'createdBy',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'label', 'hint', 'hintId', 'active', 'tokenReward', 'pointsReward',
+          'maxClaims', 'claimsCount', 'expiresAtMs', 'createdBy',
+          'clientCreatedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidRedeemCodeId(data.id)
+        && data.id == codeId
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 80
+        && data.hint is string
+        && data.hint.size() <= 180
+        && (!('hintId' in data) || (data.hintId is string && data.hintId.size() <= 128 && (data.hintId == '' || isValidId(data.hintId))))
+        && data.active is bool
+        && data.tokenReward is int
+        && data.tokenReward >= 0
+        && data.pointsReward is int
+        && data.pointsReward >= 0
+        && (data.tokenReward > 0 || data.pointsReward > 0)
+        && data.maxClaims is int
+        && data.maxClaims >= 1
+        && data.maxClaims <= 5000
+        && data.claimsCount is int
+        && data.claimsCount >= 0
+        && data.claimsCount <= data.maxClaims
+        && data.expiresAtMs is int
+        && data.expiresAtMs >= 0
+        && data.createdBy is string
+        && data.createdBy.size() >= 3
+        && data.createdBy.size() <= 254
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && (data.clientUpdatedAt is int || data.clientUpdatedAt is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRedeemCodeClaim(data, codeId, userId) {
+      return data.keys().hasAll(['uid', 'codeId', 'claimedAt'])
+        && data.keys().hasOnly(['uid', 'codeId', 'claimedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.codeId is string
+        && data.codeId == codeId
+        && isValidRedeemCodeId(data.codeId)
+        && data.claimedAt is timestamp;
+    }
+
+    function isValidRedeemCodeHint(data, hintId) {
+      return data.keys().hasAll([
+          'id', 'label', 'hint', 'tokenReward', 'pointsReward',
+          'active', 'maxClaims', 'expiresAtMs', 'clientCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'label', 'hint', 'tokenReward', 'pointsReward',
+          'active', 'maxClaims', 'expiresAtMs', 'clientCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == hintId
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 80
+        && data.hint is string
+        && data.hint.size() >= 1
+        && data.hint.size() <= 180
+        && data.tokenReward is int
+        && data.tokenReward >= 0
+        && data.pointsReward is int
+        && data.pointsReward >= 0
+        && data.active is bool
+        && data.maxClaims is int
+        && data.maxClaims >= 1
+        && data.maxClaims <= 5000
+        && data.expiresAtMs is int
+        && data.expiresAtMs >= 0
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVerifiedBadge(data, userId) {
+      return data.keys().hasAll(['uid', 'label', 'grantedByUid', 'clientCreatedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'label', 'grantedByUid', 'clientCreatedAt', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 40
+        && data.grantedByUid is string
+        && isValidId(data.grantedByUid)
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserMail(data, mailId) {
+      return data.keys().hasAll([
+          'id', 'recipientUid', 'recipientLabel', 'senderName', 'senderUid',
+          'subject', 'body', 'read', 'clientCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'recipientUid', 'recipientLabel', 'senderName', 'senderUid',
+          'subject', 'body', 'read', 'clientCreatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == mailId
+        && data.recipientUid is string
+        && (data.recipientUid == 'ALL' || isValidId(data.recipientUid))
+        && data.recipientLabel is string
+        && data.recipientLabel.size() >= 1
+        && data.recipientLabel.size() <= 80
+        && data.senderName is string
+        && data.senderName.size() >= 1
+        && data.senderName.size() <= 60
+        && data.senderUid is string
+        && isValidId(data.senderUid)
+        && data.subject is string
+        && data.subject.size() >= 1
+        && data.subject.size() <= 120
+        && data.body is string
+        && data.body.size() >= 1
+        && data.body.size() <= 4000
+        && data.read is bool
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPairId(pairId) {
+      return pairId is string && pairId.size() >= 3 && pairId.size() <= 260 && pairId.matches('^[a-zA-Z0-9_\\-]+__[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPublicFriendProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'username', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && (!('username' in data) || isValidUsername(data.username))
+        && (data.updatedAtMs is int || data.updatedAtMs is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendRequest(data, reqId) {
+      return data.keys().hasAll([
+          'id', 'fromUid', 'fromName', 'toUid', 'toName', 'clientCreatedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fromUid', 'fromName', 'fromUsername', 'toUid', 'toName', 'toUsername',
+          'clientCreatedAt', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == reqId
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && data.fromName is string
+        && data.fromName.size() >= 1
+        && data.fromName.size() <= 60
+        && data.toName is string
+        && data.toName.size() >= 1
+        && data.toName.size() <= 60
+        && (!('fromUsername' in data) || isValidUsername(data.fromUsername))
+        && (!('toUsername' in data) || isValidUsername(data.toUsername))
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFriendship(data, pairId) {
+      return data.keys().hasAll(['id', 'uids', 'createdBy', 'clientCreatedAt', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uids', 'createdBy', 'clientCreatedAt', 'createdAt'])
+        && isValidPairId(data.id)
+        && data.id == pairId
+        && data.uids is list
+        && data.uids.size() == 2
+        && data.uids[0] is string
+        && data.uids[1] is string
+        && isValidId(data.uids[0])
+        && isValidId(data.uids[1])
+        && data.uids[0] != data.uids[1]
+        && (pairId == (data.uids[0] + '__' + data.uids[1]) || pairId == (data.uids[1] + '__' + data.uids[0]))
+        && isValidId(data.createdBy)
+        && data.createdBy in data.uids
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFriendChatMessage(data, pairId, msgId) {
+      return data.keys().hasAll([
+          'id', 'pairId', 'senderUid', 'recipientUid', 'senderName',
+          'text', 'category', 'clientCreatedAt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'pairId', 'senderUid', 'recipientUid', 'senderName', 'senderUsername',
+          'text', 'category', 'studyTopic', 'clientCreatedAt', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == msgId
+        && isValidPairId(data.pairId)
+        && data.pairId == pairId
+        && isValidId(data.senderUid)
+        && isValidId(data.recipientUid)
+        && data.senderUid != data.recipientUid
+        && data.senderName is string
+        && data.senderName.size() >= 1
+        && data.senderName.size() <= 60
+        && (!('senderUsername' in data) || isValidUsername(data.senderUsername))
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 2000
+        && data.category is string
+        && data.category in ['general', 'study']
+        && (!('studyTopic' in data) || (data.studyTopic is string && data.studyTopic.size() >= 1 && data.studyTopic.size() <= 60))
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChessProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'elo', 'wins', 'losses', 'draws', 'gamesPlayed', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'elo', 'wins', 'losses', 'draws', 'gamesPlayed', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.elo is int
+        && data.elo >= 100
+        && data.elo <= 4000
+        && data.wins is int
+        && data.wins >= 0
+        && data.losses is int
+        && data.losses >= 0
+        && data.draws is int
+        && data.draws >= 0
+        && data.gamesPlayed is int
+        && data.gamesPlayed >= 0
+        && data.gamesPlayed == data.wins + data.losses + data.draws
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChessRoom(data, roomId) {
+      return data.keys().hasAll([
+          'id', 'code', 'isPublic', 'whiteUid', 'whiteName', 'whiteElo',
+          'blackUid', 'blackName', 'blackElo', 'fen', 'moves', 'turn',
+          'status', 'winner', 'lastMoveSan', 'clientCreatedAt', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'isPublic', 'whiteUid', 'whiteName', 'whiteElo',
+          'blackUid', 'blackName', 'blackElo', 'fen', 'moves', 'turn',
+          'status', 'winner', 'lastMoveSan', 'clientCreatedAt', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidTokenId(data.id)
+        && data.id == roomId
+        && data.code is string
+        && data.code.size() >= 4
+        && data.code.size() <= 10
+        && data.code.matches('^[A-Z0-9]+$')
+        && data.isPublic is bool
+        && data.whiteUid is string
+        && isValidId(data.whiteUid)
+        && data.whiteName is string
+        && data.whiteName.size() >= 1
+        && data.whiteName.size() <= 60
+        && data.whiteElo is int
+        && data.whiteElo >= 100
+        && data.whiteElo <= 4000
+        && data.blackUid is string
+        && (data.blackUid == '' || isValidId(data.blackUid))
+        && data.blackName is string
+        && data.blackName.size() <= 60
+        && data.blackElo is int
+        && data.blackElo >= 0
+        && data.blackElo <= 4000
+        && data.fen is string
+        && data.fen.size() >= 10
+        && data.fen.size() <= 160
+        && data.moves is list
+        && data.moves.size() <= 400
+        && (data.moves.size() == 0 || data.moves[0] is string)
+        && data.turn is string
+        && data.turn in ['w', 'b']
+        && data.status is string
+        && data.status in ['waiting', 'active', 'checkmate', 'stalemate', 'draw', 'resigned']
+        && data.winner is string
+        && data.winner in ['', 'w', 'b', 'draw']
+        && data.lastMoveSan is string
+        && data.lastMoveSan.size() <= 24
+        && (data.clientCreatedAt is int || data.clientCreatedAt is float)
+        && (data.clientUpdatedAt is int || data.clientUpdatedAt is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || hasAdminAccess());
+      allow list: if hasAdminAccess();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().provider == existing().provider
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // Private PII subcollection (email) - strictly account owner only
+      match /private/{docId} {
+        allow get: if isValidId(userId)
+          && docId == 'info'
+          && isOwner(userId)
+          && userExists(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && docId == 'info'
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isValidId(userId)
+          && docId == 'info'
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+          && userExists(userId);
+        allow delete: if false;
+      }
+
+      // User Chat Threads
+      match /threads/{threadId} {
+        allow get: if isValidId(userId)
+          && isValidId(threadId)
+          && (isOwner(userId) || hasAdminAccess())
+          && userExists(userId);
+        allow list: if (isOwner(userId) && existing().ownerId == request.auth.uid)
+          || hasAdminAccess();
+        allow create: if isValidId(userId)
+          && isValidId(threadId)
+          && isOwner(userId)
+          && isValidThreadRecord(incoming(), userId, threadId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isValidId(userId)
+          && isValidId(threadId)
+          && isOwner(userId)
+          && isValidThreadRecord(incoming(), userId, threadId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'mode', 'reasoningDepth', 'messages', 'pinnedExcerpts', 'brief', 'clientUpdatedAt', 'updatedAt'
+          ])
+          && userExists(userId);
+        allow delete: if isValidId(userId)
+          && isValidId(threadId)
+          && (isOwner(userId) || hasAdminAccess())
+          && userExists(userId);
+      }
+
+      // User AI Tasks
+      match /tasks/{taskId} {
+        allow get: if isValidId(userId)
+          && isValidId(taskId)
+          && (isOwner(userId) || hasAdminAccess())
+          && userExists(userId);
+        allow list: if (isOwner(userId) && existing().ownerId == request.auth.uid)
+          || hasAdminAccess();
+        allow create: if isValidId(userId)
+          && isValidId(taskId)
+          && isOwner(userId)
+          && isValidSmartTaskRecord(incoming(), userId, taskId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isValidId(userId)
+          && isValidId(taskId)
+          && isOwner(userId)
+          && isValidSmartTaskRecord(incoming(), userId, taskId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['priority', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'priority', 'updatedAt'])
+          )
+          && userExists(userId);
+        allow delete: if isValidId(userId)
+          && isValidId(taskId)
+          && (isOwner(userId) || hasAdminAccess())
+          && userExists(userId);
+      }
+
+      // User Built Apps
+      match /apps/{appId} {
+        allow get: if isValidId(userId)
+          && isValidId(appId)
+          && (isOwner(userId) || hasAdminAccess())
+          && userExists(userId);
+        allow list: if (isOwner(userId) && existing().ownerId == request.auth.uid)
+          || hasAdminAccess();
+        allow create: if isValidId(userId)
+          && isValidId(appId)
+          && isOwner(userId)
+          && isValidBuiltAppRecord(incoming(), userId, appId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isValidId(userId)
+          && isValidId(appId)
+          && isOwner(userId)
+          && isValidBuiltAppRecord(incoming(), userId, appId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().clientCreatedAt == existing().clientCreatedAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'prompt', 'description', 'code', 'clientUpdatedAt', 'updatedAt'
+          ])
+          && userExists(userId);
+        allow delete: if isValidId(userId)
+          && isValidId(appId)
+          && (isOwner(userId) || hasAdminAccess())
+          && userExists(userId);
+      }
+
+      // User Daily Usage Counters
+      match /usage/{dateKey} {
+        allow get: if isValidId(userId)
+          && isValidDateKey(dateKey)
+          && (isOwner(userId) || hasAdminAccess())
+          && userExists(userId);
+        allow list: if (isOwner(userId) && existing().ownerId == request.auth.uid)
+          || hasAdminAccess();
+        allow create: if isValidId(userId)
+          && isValidDateKey(dateKey)
+          && (isOwner(userId) || hasAdminAccess())
+          && isValidUserDailyUsage(incoming(), userId, dateKey)
+          && incoming().updatedAt == request.time
+          && userExists(userId);
+        allow update: if isValidId(userId)
+          && isValidDateKey(dateKey)
+          && (isOwner(userId) || hasAdminAccess())
+          && isValidUserDailyUsage(incoming(), userId, dateKey)
+          && incoming().dateKey == existing().dateKey
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'photosUsed', 'videosUsed', 'chatsUsed', 'updatedAt'
+          ])
+          && userExists(userId);
+        allow delete: if false;
+      }
+    }
+
+    // Collection-Group Oversight for Owner & Gifted Admins
+    match /{path=**}/apps/{appId} {
+      allow get: if hasAdminAccess();
+      allow list: if hasAdminAccess();
+    }
+
+    match /{path=**}/threads/{threadId} {
+      allow get: if hasAdminAccess();
+      allow list: if hasAdminAccess();
+    }
+
+    match /{path=**}/tasks/{taskId} {
+      allow get: if hasAdminAccess();
+      allow list: if hasAdminAccess();
+    }
+
+    match /{path=**}/usage/{dateKey} {
+      allow get: if hasAdminAccess();
+      allow list: if hasAdminAccess();
+    }
+
+    // Global Workspace Settings, Chat Broadcast & Admin Abuse Event State
+    match /config/{configId} {
+      allow get: if configId == 'app';
+      allow list: if false;
+      allow create: if configId == 'app'
+        && hasAdminAccess()
+        && isValidWorkspaceConfig(incoming(), configId)
+        && incoming().updatedAt == request.time;
+      allow update: if configId == 'app'
+        && hasAdminAccess()
+        && isValidWorkspaceConfig(incoming(), configId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'maintenanceMode', 'allowNewSignups', 'announcementBanner',
+          'chatAnnouncementId', 'chatAnnouncementText', 'chatAnnouncementAt',
+          'adminAbuseEnabled', 'adminAbuseEventId', 'adminAbuseStartedAtMs',
+          'adminAbuseUntilMs', 'adminAbuseNote',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Global Default Usage Limits (readable via get('defaults'), editable by Admins)
+    match /appLimits/{limitId} {
+      allow get: if limitId == 'defaults';
+      allow list: if false;
+      allow create: if limitId == 'defaults'
+        && hasAdminAccess()
+        && isValidDefaultUsageLimits(incoming(), limitId)
+        && incoming().updatedAt == request.time;
+      allow update: if limitId == 'defaults'
+        && hasAdminAccess()
+        && isValidDefaultUsageLimits(incoming(), limitId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'photoDailyLimit', 'videoDailyLimit', 'chatDailyLimit', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Owner's Own Custom Usage Limits (strictly Verified Owner ONLY)
+    match /ownerLimits/{limitId} {
+      allow get: if limitId == 'owner' && isVerifiedOwner();
+      allow list: if false;
+      allow create: if limitId == 'owner'
+        && isVerifiedOwner()
+        && isValidOwnerUsageLimits(incoming(), limitId)
+        && incoming().updatedAt == request.time;
+      allow update: if limitId == 'owner'
+        && isVerifiedOwner()
+        && isValidOwnerUsageLimits(incoming(), limitId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'unlimited', 'photoDailyLimit', 'videoDailyLimit', 'chatDailyLimit', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Per-User Custom Usage Limits (readable by owner of UID or Admins, editable/removable by Admins)
+    match /userLimits/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || hasAdminAccess());
+      allow list: if hasAdminAccess();
+      allow create: if isValidId(userId)
+        && hasAdminAccess()
+        && isValidUserCustomLimit(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && userExists(userId);
+      allow update: if isValidId(userId)
+        && hasAdminAccess()
+        && isValidUserCustomLimit(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'unlimited', 'photoDailyLimit', 'videoDailyLimit', 'chatDailyLimit',
+          'note', 'updatedBy', 'clientUpdatedAt', 'updatedAt'
+        ])
+        && userExists(userId);
+      allow delete: if isValidId(userId) && isVerifiedOwner();
+    }
+
+    // Admin Announcement History Log
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && hasAdminAccess();
+      allow list: if hasAdminAccess();
+      allow create: if isValidId(announcementId)
+        && hasAdminAccess()
+        && isValidOwnerAnnouncement(incoming(), announcementId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(announcementId) && hasAdminAccess();
+    }
+
+    // Owner Registry Self-Check (strictly read-only by own UID; managed out-of-band)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list, create, update, delete: if false;
+    }
+
+    // Owner-Only Giftable Admin Access
+    match /adminGifts/{recipientUid} {
+      allow get: if isValidId(recipientUid) && (isVerifiedOwner() || isOwner(recipientUid));
+      allow list: if isVerifiedOwner();
+      allow create: if isValidId(recipientUid)
+        && isVerifiedOwner()
+        && isValidAdminGift(incoming(), recipientUid)
+        && incoming().createdAt == request.time
+        && userExists(recipientUid)
+        && recipientUid != request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(recipientUid) && isVerifiedOwner();
+    }
+
+    // Unique Username Index (no PII)
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidId(username);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(username)
+        && isValidUsernameReservation(incoming(), username)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidId(username)
+        && existing().uid == request.auth.uid;
+    }
+
+    // Owner-Only AI Media Access Tokens
+    match /mediaTokens/{tokenId} {
+      allow get: if isValidTokenId(tokenId)
+        && (
+          isVerifiedOwner()
+          || (resource != null && (
+            existing().assignedUid == ''
+            || (isSignedIn() && existing().assignedUid == request.auth.uid)
+          ))
+        );
+      allow list: if isVerifiedOwner();
+      allow create: if isValidTokenId(tokenId)
+        && isVerifiedOwner()
+        && isValidMediaAccessToken(incoming(), tokenId)
+        && matchesCallerActor(incoming().createdBy)
+        && (incoming().assignedUid == '' || userExists(incoming().assignedUid))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidTokenId(tokenId)
+        && isValidMediaAccessToken(incoming(), tokenId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().clientCreatedAt == existing().clientCreatedAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isVerifiedOwner()
+            && (incoming().assignedUid == '' || userExists(incoming().assignedUid))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'label', 'active', 'assignedUid', 'assignedUsername',
+              'photoAllowance', 'videoAllowance', 'photosUsed', 'videosUsed',
+              'maxRedemptions', 'redemptionsCount', 'redeemedByUids', 'note',
+              'expiresAtMs', 'clientUpdatedAt', 'updatedAt'
+            ])
+          )
+          || (
+            existing().active == true
+            && (existing().assignedUid == '' || existing().assignedUid == request.auth.uid)
+            && incoming().label == existing().label
+            && incoming().active == existing().active
+            && incoming().assignedUid == existing().assignedUid
+            && ((!('assignedUsername' in existing()) && !('assignedUsername' in incoming())) || ('assignedUsername' in existing() && 'assignedUsername' in incoming() && incoming().assignedUsername == existing().assignedUsername))
+            && incoming().photoAllowance == existing().photoAllowance
+            && incoming().videoAllowance == existing().videoAllowance
+            && incoming().maxRedemptions == existing().maxRedemptions
+            && ((!('note' in existing()) && !('note' in incoming())) || ('note' in existing() && 'note' in incoming() && incoming().note == existing().note))
+            && incoming().expiresAtMs == existing().expiresAtMs
+            && (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['redeemedByUids', 'redemptionsCount', 'clientUpdatedAt', 'updatedAt'])
+                && !(request.auth.uid in existing().redeemedByUids)
+                && request.auth.uid in incoming().redeemedByUids
+                && incoming().redeemedByUids.size() == existing().redeemedByUids.size() + 1
+                && incoming().redemptionsCount == existing().redemptionsCount + 1
+                && incoming().redemptionsCount <= existing().maxRedemptions
+              )
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['photosUsed', 'clientUpdatedAt', 'updatedAt'])
+                && (existing().assignedUid == request.auth.uid || request.auth.uid in existing().redeemedByUids)
+                && (existing().photoAllowance == -1 || existing().photosUsed < existing().photoAllowance)
+                && incoming().photosUsed == existing().photosUsed + 1
+              )
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['videosUsed', 'clientUpdatedAt', 'updatedAt'])
+                && (existing().assignedUid == request.auth.uid || request.auth.uid in existing().redeemedByUids)
+                && (existing().videoAllowance == -1 || existing().videosUsed < existing().videoAllowance)
+                && incoming().videosUsed == existing().videosUsed + 1
+              )
+            )
+          )
+        );
+      allow delete: if isValidTokenId(tokenId) && isVerifiedOwner();
+    }
+
+    // Owner Force-Offline User Access Control
+    match /userAccess/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isVerifiedOwner());
+      allow list: if isVerifiedOwner();
+      allow create: if isValidId(userId)
+        && isVerifiedOwner()
+        && userId != request.auth.uid
+        && userExists(userId)
+        && isValidUserAccessControl(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner()
+        && userId != request.auth.uid
+        && userExists(userId)
+        && isValidUserAccessControl(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'forceOffline', 'reason', 'updatedBy', 'clientUpdatedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isVerifiedOwner();
+    }
+
+    // Admin Abuse Token Wallets & Points Store
+    match /abuseTokenWallets/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || hasAdminAccess());
+      allow list: if hasAdminAccess();
+      allow create: if isValidId(userId)
+        && userExists(userId)
+        && isValidAbuseTokenWallet(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(userId)
+            && isAdminAbuseCurrentlyActive()
+            && incoming().tokensUsed == 0
+            && incoming().tokensBalance == 50
+            && incoming().pointsBalance == 5000
+            && incoming().claimedEventIds.size() == 1
+          )
+          || (
+            isOwner(userId)
+            && isAdminAbuseCurrentlyActive()
+            && incoming().tokensUsed == 0
+            && incoming().tokensBalance == 0
+            && incoming().pointsBalance == 250
+            && incoming().claimedEventIds.size() == 0
+          )
+          || (
+            isVerifiedOwner()
+            && incoming().tokensUsed == 0
+            && incoming().claimedEventIds.size() == 0
+            && (incoming().tokensBalance > 0 || incoming().pointsBalance > 0)
+          )
+          || (
+            isOwner(userId)
+            && incoming().tokensUsed == 0
+            && incoming().claimedEventIds.size() == 0
+            && ('lastRedeemCode' in incoming())
+            && isValidRedeemCodeId(incoming().lastRedeemCode)
+            && exists(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode))
+            && get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.active == true
+            && (
+              get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.expiresAtMs == 0
+              || request.time.toMillis() <= get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.expiresAtMs
+            )
+            && get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.claimsCount < get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.maxClaims
+            && !exists(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)/claims/$(userId))
+            && existsAfter(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)/claims/$(userId))
+            && incoming().tokensBalance == get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.tokenReward
+            && incoming().pointsBalance == get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.pointsReward
+          )
+        );
+      allow update: if isValidId(userId)
+        && userExists(userId)
+        && isValidAbuseTokenWallet(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(userId)
+            && isAdminAbuseCurrentlyActive()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'tokensBalance', 'pointsBalance', 'claimedEventIds', 'updatedAt'
+            ])
+            && incoming().tokensBalance == existing().tokensBalance + 50
+            && incoming().pointsBalance == existing().get('pointsBalance', 0) + 5000
+            && incoming().claimedEventIds.size() == existing().claimedEventIds.size() + 1
+            && incoming().claimedEventIds.hasAll(existing().claimedEventIds)
+            && !(incoming().claimedEventIds[existing().claimedEventIds.size()] in existing().claimedEventIds)
+          )
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'tokensBalance', 'tokensUsed', 'pointsBalance', 'updatedAt'
+            ])
+            && existing().tokensBalance >= 1
+            && incoming().tokensBalance == existing().tokensBalance - 1
+            && incoming().tokensUsed == existing().tokensUsed + 1
+            && incoming().pointsBalance == existing().get('pointsBalance', 0)
+          )
+          || (
+            isOwner(userId)
+            && isAdminAbuseCurrentlyActive()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'pointsBalance', 'updatedAt'
+            ])
+            && incoming().pointsBalance == existing().get('pointsBalance', 0) + 250
+          )
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'tokensBalance', 'pointsBalance', 'updatedAt'
+            ])
+            && incoming().tokensBalance > existing().tokensBalance
+            && incoming().pointsBalance == existing().get('pointsBalance', 0) - ((incoming().tokensBalance - existing().tokensBalance) * 1000)
+            && incoming().pointsBalance >= 0
+          )
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'tokensBalance', 'pointsBalance', 'lastRedeemCode', 'updatedAt'
+            ])
+            && ('lastRedeemCode' in incoming())
+            && isValidRedeemCodeId(incoming().lastRedeemCode)
+            && exists(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode))
+            && get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.active == true
+            && (
+              get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.expiresAtMs == 0
+              || request.time.toMillis() <= get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.expiresAtMs
+            )
+            && get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.claimsCount < get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.maxClaims
+            && !exists(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)/claims/$(userId))
+            && existsAfter(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)/claims/$(userId))
+            && incoming().tokensBalance == existing().tokensBalance + get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.tokenReward
+            && incoming().pointsBalance == existing().get('pointsBalance', 0) + get(/databases/$(database)/documents/redeemCodes/$(incoming().lastRedeemCode)).data.pointsReward
+          )
+          || (
+            isVerifiedOwner()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'tokensBalance', 'pointsBalance', 'updatedAt'
+            ])
+            && incoming().tokensBalance >= existing().tokensBalance
+            && incoming().pointsBalance >= existing().get('pointsBalance', 0)
+            && (incoming().tokensBalance > existing().tokensBalance || incoming().pointsBalance > existing().get('pointsBalance', 0))
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Chess Player ELO Profiles
+    match /chessProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && userExists(userId)
+        && isValidChessProfile(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && incoming().gamesPlayed <= 1
+        && incoming().elo >= 1100
+        && incoming().elo <= 1300;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && userExists(userId)
+        && isValidChessProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().gamesPlayed == existing().gamesPlayed + 1
+        && incoming().elo - existing().elo <= 64
+        && existing().elo - incoming().elo <= 64;
+      allow delete: if false;
+    }
+
+    // Online Multiplayer Chess Rooms
+    match /chessRooms/{roomId} {
+      allow get: if isSignedIn() && isValidTokenId(roomId);
+      allow list: if isSignedIn()
+        && (
+          existing().isPublic == true
+          || existing().whiteUid == request.auth.uid
+          || existing().blackUid == request.auth.uid
+        );
+      allow create: if isSignedIn()
+        && isValidTokenId(roomId)
+        && isValidChessRoom(incoming(), roomId)
+        && incoming().whiteUid == request.auth.uid
+        && incoming().blackUid == ''
+        && incoming().status == 'waiting'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidTokenId(roomId)
+        && isValidChessRoom(incoming(), roomId)
+        && incoming().id == existing().id
+        && incoming().code == existing().code
+        && incoming().whiteUid == existing().whiteUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().status == 'waiting'
+            && existing().blackUid == ''
+            && request.auth.uid != existing().whiteUid
+            && incoming().blackUid == request.auth.uid
+            && incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'blackUid', 'blackName', 'blackElo', 'status', 'clientUpdatedAt', 'updatedAt'
+            ])
+          )
+          || (
+            (existing().whiteUid == request.auth.uid || existing().blackUid == request.auth.uid)
+            && existing().status == 'active'
+            && incoming().blackUid == existing().blackUid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fen', 'moves', 'turn', 'status', 'winner', 'lastMoveSan', 'clientUpdatedAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isSignedIn()
+        && isValidTokenId(roomId)
+        && existing().whiteUid == request.auth.uid
+        && existing().status == 'waiting';
+    }
+
+    // Secret Guess-to-Redeem Token Codes (users cannot list; only verify exact guessed ID)
+    match /redeemCodes/{codeId} {
+      allow get: if isValidRedeemCodeId(codeId) && (isVerifiedOwner() || isSignedIn());
+      allow list: if isVerifiedOwner();
+      allow create: if isValidRedeemCodeId(codeId)
+        && isVerifiedOwner()
+        && isValidRedeemTokenCode(incoming(), codeId)
+        && matchesCallerActor(incoming().createdBy)
+        && incoming().claimsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidRedeemCodeId(codeId)
+        && isValidRedeemTokenCode(incoming(), codeId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().clientCreatedAt == existing().clientCreatedAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isVerifiedOwner()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'label', 'hint', 'hintId', 'active', 'tokenReward', 'pointsReward',
+              'maxClaims', 'expiresAtMs', 'clientUpdatedAt', 'updatedAt'
+            ])
+          )
+          || (
+            existing().active == true
+            && (existing().expiresAtMs == 0 || request.time.toMillis() <= existing().expiresAtMs)
+            && existing().claimsCount < existing().maxClaims
+            && !exists(/databases/$(database)/documents/redeemCodes/$(codeId)/claims/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/redeemCodes/$(codeId)/claims/$(request.auth.uid))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'claimsCount', 'clientUpdatedAt', 'updatedAt'
+            ])
+            && incoming().claimsCount == existing().claimsCount + 1
+          )
+        );
+      allow delete: if isValidRedeemCodeId(codeId) && isVerifiedOwner();
+
+      match /claims/{userId} {
+        allow get: if isValidRedeemCodeId(codeId) && isValidId(userId) && (isOwner(userId) || isVerifiedOwner());
+        allow list: if isVerifiedOwner();
+        allow create: if isValidRedeemCodeId(codeId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && userExists(userId)
+          && isValidRedeemCodeClaim(incoming(), codeId, userId)
+          && incoming().claimedAt == request.time
+          && exists(/databases/$(database)/documents/redeemCodes/$(codeId));
+        allow update: if false;
+        allow delete: if isValidRedeemCodeId(codeId) && isValidId(userId) && isVerifiedOwner();
+      }
+    }
+
+    // Public Puzzle Hints for Active Guessable Redeem Codes (never includes the secret code string)
+    match /redeemHints/{hintId} {
+      allow get: if isSignedIn() && isValidId(hintId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(hintId)
+        && isVerifiedOwner()
+        && isValidRedeemCodeHint(incoming(), hintId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(hintId)
+        && isVerifiedOwner()
+        && isValidRedeemCodeHint(incoming(), hintId)
+        && incoming().id == existing().id
+        && incoming().clientCreatedAt == existing().clientCreatedAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'hint', 'tokenReward', 'pointsReward', 'active', 'maxClaims', 'expiresAtMs', 'updatedAt'
+        ]);
+      allow delete: if isValidId(hintId) && isVerifiedOwner();
+    }
+
+    // Owner-Granted Blue Verification Badges
+    match /verifiedBadges/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if hasAdminAccess();
+      allow create: if isValidId(userId)
+        && isVerifiedOwner()
+        && userExists(userId)
+        && isValidVerifiedBadge(incoming(), userId)
+        && incoming().grantedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner()
+        && userExists(userId)
+        && isValidVerifiedBadge(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().grantedByUid == request.auth.uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().clientCreatedAt == existing().clientCreatedAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'grantedByUid', 'updatedAt']);
+      allow delete: if isValidId(userId) && isVerifiedOwner();
+    }
+
+    // Admin/Owner Mails Sent to Users (Direct or ALL Broadcast)
+    match /userMails/{mailId} {
+      allow get: if isValidId(mailId)
+        && (
+          hasAdminAccess()
+          || (
+            isSignedIn()
+            && (existing().recipientUid == request.auth.uid || existing().recipientUid == 'ALL')
+          )
+        );
+      allow list: if hasAdminAccess()
+        || (
+          isSignedIn()
+          && (existing().recipientUid == request.auth.uid || existing().recipientUid == 'ALL')
+        );
+      allow create: if isValidId(mailId)
+        && hasAdminAccess()
+        && isValidUserMail(incoming(), mailId)
+        && incoming().senderUid == request.auth.uid
+        && (incoming().recipientUid == 'ALL' || userExists(incoming().recipientUid))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(mailId)
+        && isSignedIn()
+        && existing().recipientUid == request.auth.uid
+        && isValidUserMail(incoming(), mailId)
+        && incoming().id == existing().id
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().recipientLabel == existing().recipientLabel
+        && incoming().senderName == existing().senderName
+        && incoming().senderUid == existing().senderUid
+        && incoming().subject == existing().subject
+        && incoming().body == existing().body
+        && incoming().clientCreatedAt == existing().clientCreatedAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow delete: if isValidId(mailId)
+        && (
+          hasAdminAccess()
+          || (isSignedIn() && existing().recipientUid == request.auth.uid)
+        );
+    }
+
+    // Public Non-PII Friend Discoverability Profiles (no email or secrets stored)
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && userExists(userId)
+        && isValidPublicFriendProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && userExists(userId)
+        && isValidPublicFriendProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'username', 'updatedAtMs', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // Pending Friend Requests (strictly visible to sender & recipient)
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn()
+        && isValidId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow create: if isValidId(requestId)
+        && isSignedIn()
+        && userExists(request.auth.uid)
+        && isValidFriendRequest(incoming(), requestId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(requestId)
+        && isSignedIn()
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // Confirmed Mutual Friendships (pairId = sorted uid1__uid2)
+    match /friendships/{pairId} {
+      allow get: if isSignedIn()
+        && isValidPairId(pairId)
+        && request.auth.uid in existing().uids;
+      allow list: if isSignedIn()
+        && request.auth.uid in existing().uids;
+      allow create: if isValidPairId(pairId)
+        && isSignedIn()
+        && userExists(request.auth.uid)
+        && isValidFriendship(incoming(), pairId)
+        && incoming().createdBy == request.auth.uid
+        && request.auth.uid in incoming().uids
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidPairId(pairId)
+        && isSignedIn()
+        && request.auth.uid in existing().uids;
+    }
+
+    // Friend 1-to-1 Messages (Study Topics or Anything)
+    match /friendChats/{pairId}/messages/{messageId} {
+      allow get: if isSignedIn()
+        && isValidPairId(pairId)
+        && isValidId(messageId)
+        && exists(/databases/$(database)/documents/friendships/$(pairId))
+        && request.auth.uid in get(/databases/$(database)/documents/friendships/$(pairId)).data.uids;
+      allow list: if isSignedIn()
+        && isValidPairId(pairId)
+        && exists(/databases/$(database)/documents/friendships/$(pairId))
+        && request.auth.uid in get(/databases/$(database)/documents/friendships/$(pairId)).data.uids;
+      allow create: if isSignedIn()
+        && isValidPairId(pairId)
+        && isValidId(messageId)
+        && isValidFriendChatMessage(incoming(), pairId, messageId)
+        && incoming().senderUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/friendships/$(pairId))
+        && request.auth.uid in get(/databases/$(database)/documents/friendships/$(pairId)).data.uids
+        && incoming().recipientUid in get(/databases/$(database)/documents/friendships/$(pairId)).data.uids;
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidPairId(pairId)
+        && isValidId(messageId)
+        && existing().senderUid == request.auth.uid;
+    }
+  }
+}
